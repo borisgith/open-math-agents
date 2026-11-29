@@ -1,4 +1,5 @@
 import OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1_H3_R2_H1_R2_H1_R2
+import Mathlib.NumberTheory.Multiplicity
 
 /-!
 # The two repeated primes in the remaining Fermat-4 branch of Erdős 1052
@@ -13,6 +14,11 @@ conditional lists have 10, 55, 21 and 110 entries depending on whether
 7927 and 8191 occur to exponent exactly one. Membership is necessary.
 The final theorem reconstructs the original H1 from a bound for each
 fixed listed prime and a bound for supports of cardinality at least three.
+
+For the residue-one candidates the exponent a is prime to 65537, the
+binary component supplies exactly one copy of 65537, and the other
+repeated component supplies none. A multiplicity total congruent to
+127 modulo 128 must therefore come from simple odd primes.
 
 The path comparisons follow the checked parent PR #74986 and the sibling
 H3.R1.H1.R3. The scan uses Lean kernel evaluation.
@@ -1095,5 +1101,474 @@ theorem reduce_remaining (pair : ∀ z ∈ survivors true true, fixedPair z) (la
     have leA : bound z ≤ A := Finset.le_sup (f:=bound) (List.mem_toFinset.mpr allz)
     rw [show bound z = Classical.choose (pair z allz) by simp [bound,allz]] at leA
     exact (localBound.trans leA).trans (le_max_left _ _)
+
+end Pair1052
+
+namespace Pair1052
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1 hiding H1 H2 main
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1 hiding H1 H2 H3 main
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1.Erdos1052C7
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1_H3_R2_H1_R2_H1_R2 (lift_factor)
+
+theorem component_divides_double {n p : ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hp : p.Prime) (hd : p ∣ n) : p^n.factorization p + 1 ∣ 2*n := by
+  rw [← prod_eq_two_mul hn,add_comm]
+  exact Finset.dvd_prod_of_mem _ (Nat.mem_primeFactors.mpr ⟨hp,hd,hn.2.ne'⟩)
+
+theorem residue_obstruction {n z W : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (big : 5<z) (modz : z%3=1) (h2 : 2 ∣ n) (h5 : 5 ∣ n)
+    (hW : W ∣ 2*n) (res : W%3=2) (oddW : ¬2∣W) (no5 : ¬5∣W) (noF : ¬65537∣W) : False := by
+  obtain ⟨q,hq,qd,q3⟩ := exists_prime_mod3 W res
+  have ne2 : q≠2 := by rintro rfl; exact oddW qd
+  have ne5 : q≠5 := by rintro rfl; exact no5 qd
+  have neF : q≠65537 := by rintro rfl; exact noF qd
+  have nez : q≠z := by rintro rfl; clear * - q3 modz; omega
+  have qn := (hq.dvd_mul.mp (qd.trans hW)).resolve_left
+    (fun e => ne2 ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp e))
+  obtain ⟨K,K',P,hP,hK,_,_,balance,hmem⟩ := setup7 hn hS h2
+  obtain ⟨_,_,unique,_,_,_,_,_⟩ := facts hP hK balance
+  have m : q ∈ P := (hmem q).mpr ⟨hq,ne2,qn,by simp [shape,nez,neF]⟩
+  have five : 5 ∈ P := (hmem 5).mpr ⟨by norm_num,by decide,h5,by simp [shape,show 5≠z by omega]⟩
+  have out : 3 ∉ S := by simp [shape,show 3≠z by omega]
+  have eq := unique 3 (by norm_num) (by decide) out q m 5 five
+    (show 3 ∣ q+1 by clear * - q3; omega) (by decide)
+  exact ne5 eq
+
+theorem binary_seed_valuation {a : ℕ} (phase : a%32=16) :
+    padicValNat 65537 (2^a+1) = 1 + padicValNat 65537 a := by
+  letI : Fact (Nat.Prime 65537) := ⟨by norm_num⟩
+  let b := 2*(a/32)+1
+  have eq : a = 16*b := by dsimp [b]; omega
+  have oddB : Odd b := ⟨a/32,rfl⟩
+  have h := padicValNat.pow_add_pow (p:=65537) (x:=2^16) (y:=1) (by decide)
+    (by decide) (by decide) oddB
+  have valF : padicValNat 65537 65537 = 1 := padicValNat_self
+  have val16 : padicValNat 65537 16 = 0 := padicValNat.eq_zero_of_not_dvd (by decide)
+  have va : padicValNat 65537 a = padicValNat 65537 b := by
+    conv_lhs => rw [eq,padicValNat.mul (by decide) oddB.pos.ne',val16,zero_add]
+  rw [one_pow,←pow_mul,←eq,show (2:ℕ)^16+1=65537 by decide,valF] at h
+  rwa [va]
+
+set_option maxHeartbeats 700000 in
+theorem fermat_seed_exactly_once {n z : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (big : 5<z) (modz : z%3=1) (h5 : 5 ∣ n)
+    (phase : padicValNat 2 n % 32 = 16) :
+    ¬65537 ∣ padicValNat 2 n ∧ padicValNat 65537 (2^padicValNat 2 n+1)=1 := by
+  letI : Fact (Nat.Prime 65537) := ⟨by norm_num⟩
+  have h2 : 2 ∣ n := dvd_of_one_le_padicValNat (by clear * - phase; omega)
+  have seed := component_divides_double hn Nat.prime_two h2
+  rw [Nat.factorization_def _ Nat.prime_two] at seed
+  have no : ¬65537 ∣ padicValNat 2 n := by
+    intro d
+    let Y : ℕ := 2^(16*65537)+1
+    have Ypos : Y≠0 := Nat.add_one_ne_zero (2^(16*65537))
+    have block : Y ∣ 2^padicValNat 2 n+1 :=
+      lift_factor phase (by decide : Nat.Coprime 65537 16) d (dvd_refl _)
+    have vY : padicValNat 65537 Y=2 := by
+      have h := binary_seed_valuation (by decide : (16*65537)%32=16)
+      have ex : padicValNat 65537 (16*65537) = 1 := by
+        rw [padicValNat.mul (by decide) (by decide),padicValNat.eq_zero_of_not_dvd
+          (by decide : ¬65537 ∣ 16),padicValNat_self,zero_add]
+      exact h.trans (by rw [ex])
+    obtain ⟨W,hW⟩ := (padicValNat_dvd_iff_le Ypos).mpr (show 2≤padicValNat 65537 Y by rw [vY])
+    have noF : ¬65537 ∣ W := by
+      intro dW
+      obtain ⟨t,et⟩ := dW
+      have h3 : (65537:ℕ)^3 ∣ Y := ⟨t,by rw [hW,et,pow_succ]; ring⟩
+      have le := (padicValNat_dvd_iff_le Ypos).mp h3
+      clear * - vY le
+      omega
+    have Wdvd : W ∣ Y := hW ▸ dvd_mul_left W _
+    have modY (p : ℕ) (h : (2:ℕ)^16 ≡ 1 [MOD p]) : Y ≡ 2 [MOD p] := by
+      have k := (h.pow 65537).add (Nat.ModEq.refl (n:=p) 1)
+      simpa only [Y,pow_mul,one_pow,one_add_one_eq_two] using k
+    have r3 := modY 3 (by decide)
+    have r5 := modY 5 (by decide)
+    have wr : W%3=2 := by
+      change Y%3=2%3 at r3
+      rw [hW,Nat.mul_mod] at r3
+      norm_num at r3
+      exact r3
+    have oddW : ¬2 ∣ W := by
+      have next (x : ℕ) (hx : 2∣x) : ¬2∣x+1 := by clear * - hx; omega
+      have hOdd : ¬2 ∣ Y := next (2^(16*65537)) (dvd_pow_self 2 (by decide))
+      exact fun two => hOdd (two.trans Wdvd)
+    have no5 : ¬5 ∣ W := by
+      intro five
+      have hzero := Nat.mod_eq_zero_of_dvd (five.trans Wdvd)
+      change Y%5=2%5 at r5
+      clear * - r5 hzero
+      omega
+    exact residue_obstruction hn hS shape big modz h2 h5 (Wdvd.trans (block.trans seed)) wr oddW no5 noF
+  exact ⟨no,by rw [binary_seed_valuation phase,padicValNat.eq_zero_of_not_dvd no]⟩
+
+end Pair1052
+
+namespace Pair1052
+
+theorem smaller_block {z e k : ℕ} (small : 65537 ∣ z^(2^k)+1) (full : 65537 ∣ z^e+1) :
+    z^(2^k)+1 ∣ z^e+1 := by
+  letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  let x : ZMod 65537 := z
+  have neg (i : ℕ) (h : 65537 ∣ z^i+1) : x^i = -1 := by
+    have eq := (ZMod.natCast_eq_zero_iff (z^i+1) 65537).mpr h
+    push_cast at eq
+    change (z:ZMod 65537)^i = -1
+    linear_combination eq
+  have half := neg _ small
+  have one : x^(2^(k+1))=1 := by rw [pow_succ,pow_mul,half]; norm_num
+  have non : x^(2^k)≠1 := by rw [half]; decide
+  have ord := orderOf_eq_prime_pow non one
+  have fin : IsOfFinOrder x := isOfFinOrder_iff_pow_eq_one.mpr ⟨2^(k+1),by positivity,one⟩
+  have mod := fin.pow_eq_pow_iff_modEq.mp ((neg _ full).trans half.symm)
+  rw [ord,pow_succ] at mod
+  let d := 2^k
+  change e%(d*2)=d%(d*2) at mod
+  have pos : 0<d := by dsimp [d]; positivity
+  rw [Nat.mod_eq_of_lt (by omega : d<d*2)] at mod
+  have form : e=d*(2*(e/(d*2))+1) := by
+    calc e = e%(d*2)+(d*2)*(e/(d*2)) := (Nat.mod_add_div _ _).symm
+         _ = _ := by rw [mod]; ring
+  have odd : Odd (2*(e/(d*2))+1) := ⟨_,rfl⟩
+  have h := odd.nat_add_dvd_pow_add_pow (z^d) 1
+  rw [one_pow,←pow_mul,←form] at h
+  exact h
+
+theorem strip_component {n z Y : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (big : 5<z) (modz : z%3=1) (h2n : 2 ∣ n) (h5n : 5 ∣ n)
+    (part : Y ∣ 2*n) (evenY : 2 ∣ Y) (no4 : ¬4∣Y) (mod3 : Y%3=2) (no5 : ¬5∣Y)
+    (first : 65537 ∣ Y) (second : ¬65537^2∣Y) : False := by
+  obtain ⟨W,eq⟩ := (show Nat.Coprime 2 65537 by decide).mul_dvd_of_dvd_of_dvd evenY first
+  have wd : W ∣ Y := eq ▸ dvd_mul_left W _
+  have modW : W%3=2 := by rw [eq,Nat.mul_mod] at mod3; norm_num at mod3; exact mod3
+  have oddW : ¬2∣W := by
+    rintro ⟨v,ev⟩
+    exact no4 ⟨65537*v,by rw [eq,ev]; ring⟩
+  have noF : ¬65537∣W := by
+    rintro ⟨v,ev⟩
+    exact second ⟨2*v,by rw [eq,ev]; ring⟩
+  exact residue_obstruction hn hS shape big modz h2n h5n (wd.trans part) modW oddW
+    (fun h => no5 (h.trans wd)) noF
+
+-- The certified list contains the residue-one members of the Lean pair sieve.
+def sourceTable : List (ℕ × ℕ) := [(2791, 15), (2851, 15), (3019, 13), (3037, 14), (3061, 11), (3067, 14), (3109, 15), (3169, 14), (3181, 13), (3187, 14), (3319, 14), (3331, 14), (3391, 13), (3499, 15), (3529, 13), (3607, 15), (3697, 13), (3709, 14), (3739, 15), (3769, 13), (3877, 11), (3967, 15), (4027, 15), (4051, 15), (4111, 14), (4159, 9), (4177, 13), (4231, 15), (4261, 14), (4339, 15), (4357, 15), (4447, 15), (4507, 14), (4567, 15), (4591, 13), (4621, 14), (4639, 14), (4801, 15), (4831, 15), (4861, 14), (4909, 13), (4951, 14), (4987, 14), (5167, 15), (5179, 14), (5227, 11), (5419, 11), (5431, 15), (5479, 14), (5557, 13), (5581, 13), (5659, 15), (5749, 15), (5839, 14), (5851, 9), (6037, 13), (6079, 15), (6121, 15), (6151, 13), (6211, 15), (6217, 14), (6229, 15), (6271, 13), (6277, 15), (6301, 12), (6361, 15), (6379, 13), (6421, 15), (6427, 14), (6547, 12), (6691, 14), (6709, 14), (6841, 15), (6961, 14), (6967, 14), (7219, 14), (7297, 14), (7369, 13), (7411, 14), (7507, 15), (7537, 12), (7561, 14), (7621, 15), (7639, 12), (7681, 15), (7687, 15), (7867, 14), (7951, 14), (8017, 15)]
+
+def powerResidue (z m : ℕ) : ℕ → ℕ :=
+  Nat.binaryRec (motive := fun _ => ℕ) (1 % m)
+    (fun b _ t => (if b then z*(t*t) else t*t)%m)
+
+theorem residue_cast (z m e : ℕ) : (powerResidue z m e : ZMod m) = (z:ZMod m)^e := by
+  induction e using Nat.binaryRec with
+  | zero => simp [powerResidue,Nat.binaryRec_zero,ZMod.natCast_mod]
+  | bit b n ih =>
+    unfold powerResidue
+    rw [Nat.binaryRec_eq b n (Or.inl (by
+      change ((1 % m)*(1 % m))%m = 1 % m
+      simpa only [one_mul] using (Nat.mul_mod 1 1 m).symm))]
+    change (((if b then z*(powerResidue z m n*powerResidue z m n)
+      else powerResidue z m n*powerResidue z m n)%m:ℕ):ZMod m) = (z:ZMod m)^n.bit b
+    rw [ZMod.natCast_mod]
+    cases b <;> simp [Nat.bit,two_mul,pow_add,ih,mul_comm,pow_mul,pow_two]
+
+def blockResidue (z k : ℕ) := (powerResidue z (60*65537^2) (2^k)+1)%(60*65537^2)
+def suitable (r : ℕ) : Prop := 2∣r ∧ ¬4∣r ∧ r%3=2 ∧ ¬5∣r ∧ 65537∣r ∧ ¬65537^2∣r
+instance (r : ℕ) : Decidable (suitable r) := by unfold suitable; infer_instance
+
+set_option maxRecDepth 32000 in
+theorem table_valid : sourceTable.all (fun row => decide (suitable (blockResidue row.1 row.2))) = true := by
+  decide +kernel
+
+set_option maxRecDepth 32000 in
+theorem table_covers :
+    (survivors true true).all (fun z => z%3 != 1 || sourceTable.any (fun row => row.1 == z)) = true := by
+  decide +kernel
+
+theorem checked_blocks {z : ℕ} (hz : z ∈ survivors true true) (modz : z%3=1) :
+    ∃ k R : ℕ, (z^(2^k)+1) ≡ R [MOD 60*65537^2] ∧ 2 ∣ R ∧ ¬4∣R ∧
+      R%3=2 ∧ ¬5∣R ∧ 65537 ∣ R ∧ ¬65537^2 ∣ R := by
+  have row := List.all_eq_true.mp table_covers z hz
+  have flag : (z%3 != 1) = false := by simp [modz]
+  rw [flag,Bool.false_or] at row
+  obtain ⟨⟨b,k⟩,mem,eq⟩ := List.any_eq_true.mp row
+  have bz : b=z := beq_iff_eq.mp eq
+  subst b
+  have ok := of_decide_eq_true (List.all_eq_true.mp table_valid _ mem)
+  refine ⟨k,blockResidue _ k,?_,ok⟩
+  apply (ZMod.natCast_eq_natCast_iff _ _ _).mp
+  simp only [blockResidue,ZMod.natCast_mod,Nat.cast_add,Nat.cast_one,Nat.cast_pow,residue_cast]
+
+
+theorem no_alternate_supply {n z : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (values : z ∈ survivors true true) (rz : z%3=1)
+    (h2n : 2 ∣ n) (h5n : 5 ∣ n) : ¬65537 ∣ z^n.factorization z+1 := by
+  intro full
+  have basic : 5<z ∧ z%3=1 := by
+    have bounds : (survivors true true).all (fun v => decide (5<v)) = true := by decide +kernel
+    exact ⟨of_decide_eq_true (List.all_eq_true.mp bounds _ values),rz⟩
+  have zInfo := (hS z).mp (by simp [shape])
+  have zn := (dvd_pow_self z (by decide : 2≠0)).trans zInfo.2.2
+  have component := component_divides_double hn zInfo.1 zn
+  obtain ⟨k,R,eq,evenR,no4,r3,no5,first,second⟩ := checked_blocks values rz
+  have fd := (eq.dvd_iff (by decide : 65537 ∣ 60*65537^2)).mpr first
+  have mod3 := eq.of_dvd (by decide : 3 ∣ 60*65537^2)
+  change (z^(2^k)+1)%3=R%3 at mod3
+  exact strip_component hn hS shape basic.1 basic.2 h2n h5n ((smaller_block fd full).trans component)
+    ((eq.dvd_iff (by decide : 2 ∣ 60*65537^2)).mpr evenR)
+    (fun h => no4 ((eq.dvd_iff (by decide : 4 ∣ 60*65537^2)).mp h)) (mod3.trans r3)
+    (fun h => no5 ((eq.dvd_iff (by decide : 5 ∣ 60*65537^2)).mp h)) fd
+    (fun h => second ((eq.dvd_iff (by decide : 65537^2 ∣ 60*65537^2)).mp h))
+
+end Pair1052
+
+namespace Pair1052
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1 (prod_eq_two_mul)
+open Finset
+
+-- Source multiplicity identity from the accepted sibling reduction H3.R2.H1.R3.
+lemma source_account {n r : ℕ} (hp : r.Prime) (hne2 : r ≠ 2)
+    (hn : n ≠ 0) (htwo : 2 ∈ n.primeFactors) (hr : r ∈ n.primeFactors)
+    (hprod : ∏ p ∈ n.primeFactors, (1 + p ^ n.factorization p) = 2 * n)
+    (hs : (2 ^ padicValNat 2 n + 1).factorization r =
+      1 + (padicValNat 2 n).factorization r) :
+    n.factorization r = 1 + (padicValNat 2 n).factorization r +
+      ∑ p ∈ ((n.primeFactors.erase 2).erase r), (1 + p ^ n.factorization p).factorization r := by
+  classical
+  let f := fun p : ℕ => (1 + p ^ n.factorization p).factorization r
+  have hsum := congrArg (fun m : ℕ => m.factorization r) hprod
+  rw [Nat.factorization_prod_apply (by intros; positivity), Nat.factorization_mul (by decide) hn,
+    Finsupp.add_apply, Nat.factorization_eq_zero_of_lt (show 2 < r by have := hp.two_le; omega),
+    zero_add] at hsum
+  change ∑ p ∈ n.primeFactors, f p = n.factorization r at hsum
+  have htwo' : f 2 = 1 + (padicValNat 2 n).factorization r := by
+    simpa [f, Nat.factorization_def n Nat.prime_two, add_comm] using hs
+  have hex : n.factorization r ≠ 0 := Finsupp.mem_support_iff.mp
+    (show r ∈ n.factorization.support by simpa using hr)
+  have hself : f r = 0 := by
+    apply Nat.factorization_eq_zero_of_not_dvd
+    rw [add_comm]
+    exact fun h => hp.not_dvd_one ((Nat.dvd_add_right (dvd_pow_self r hex)).mp h)
+  have hsplit := Finset.add_sum_erase n.primeFactors f htwo
+  have hsplit' := Finset.add_sum_erase (n.primeFactors.erase 2) f (Finset.mem_erase.mpr ⟨hne2, hr⟩)
+  change n.factorization r = 1 + (padicValNat 2 n).factorization r +
+    ∑ p ∈ ((n.primeFactors.erase 2).erase r), f p
+  omega
+
+
+
+theorem fermat_account {n z : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (big : 5<z) (diff : z≠65537) (rz : z%3=1)
+    (values : z ∈ survivors true true) (h5 : 5∣n) (phase : padicValNat 2 n %32=16) :
+    let P := ((n.primeFactors.erase 2).erase 65537).erase z
+    (∀ p ∈ P, p.Prime ∧ n.factorization p=1) ∧
+    n.factorization 65537 = 1 + ∑ p ∈ P, (p+1).factorization 65537 ∧
+    ∃ p ∈ P, Odd ((p+1).factorization 65537) ∧ 65537 ∣ p+1 := by
+  intro P
+  have hpF : Nat.Prime 65537 := by norm_num
+  have h2 : 2 ∣ n := dvd_of_one_le_padicValNat (by clear * - phase; omega)
+  obtain ⟨no,once⟩ := fermat_seed_exactly_once hn hS shape big rz h5 phase
+  have zOut := no_alternate_supply hn hS shape values rz h2 h5
+  have zInfo := (hS z).mp (by simp [shape])
+  have fInfo := (hS 65537).mp (by simp [shape])
+  have hz := Nat.mem_primeFactors.mpr ⟨zInfo.1,(dvd_pow_self z (by decide : 2≠0)).trans zInfo.2.2,hn.2.ne'⟩
+  have hf := Nat.mem_primeFactors.mpr ⟨hpF,(dvd_pow_self 65537 (by decide : 2≠0)).trans fInfo.2.2,hn.2.ne'⟩
+  have acc := source_account hpF (by decide) hn.2.ne' (Nat.mem_primeFactors.mpr ⟨Nat.prime_two,h2,hn.2.ne'⟩) hf
+    (prod_eq_two_mul hn) (by rw [Nat.factorization_eq_zero_of_not_dvd no,Nat.factorization_def _ hpF,once])
+  rw [Nat.factorization_eq_zero_of_not_dvd no,add_zero] at acc
+  let f (p : ℕ) := (1 + p^n.factorization p).factorization 65537
+  have sz : z ∈ (n.primeFactors.erase 2).erase 65537 := mem_erase.mpr ⟨diff,mem_erase.mpr ⟨zInfo.2.1,hz⟩⟩
+  have zz : f z = 0 := Nat.factorization_eq_zero_of_not_dvd (by simpa [add_comm] using zOut)
+  have simple (p : ℕ) (mp : p∈P) : p.Prime ∧ n.factorization p=1 := by
+    obtain ⟨nz,hh⟩ := mem_erase.mp mp
+    obtain ⟨nf,hh⟩ := mem_erase.mp hh
+    obtain ⟨nt,hh⟩ := mem_erase.mp hh
+    obtain ⟨pr,dn,_⟩ := Nat.mem_primeFactors.mp hh
+    have pos := pr.factorization_pos_of_dvd hn.2.ne' dn
+    have out : p ∉ S := by simp [shape,nz,nf]
+    have low : ¬2 ≤ n.factorization p := fun lt =>
+      out ((hS p).mpr ⟨pr,nt,(pr.pow_dvd_iff_le_factorization hn.2.ne').mpr lt⟩)
+    exact ⟨pr,by clear * - low pos; omega⟩
+  have summed : n.factorization 65537 = 1+∑ p ∈ P, (p+1).factorization 65537 := by
+    have split := Finset.add_sum_erase (f:=f) _ sz
+    change n.factorization 65537 = 1+∑ p ∈ ((n.primeFactors.erase 2).erase 65537), f p at acc
+    rw [←split,zz,zero_add] at acc
+    have rewriteSum : (∑ p ∈ P, f p) = ∑ p ∈ P, (p+1).factorization 65537 := by
+      apply Finset.sum_congr rfl
+      intro p mp
+      simp [f,(simple p mp).2,add_comm]
+    exact acc.trans (congrArg (Nat.add 1) rewriteSum)
+  have evenF : Even (n.factorization 65537) := by
+    by_contra bad
+    have odd := Nat.not_even_iff_odd.mp bad
+    have q := odd.nat_add_dvd_pow_add_pow 65537 1
+    rw [one_pow] at q
+    have cd := component_divides_double hn hpF (Nat.dvd_of_mem_primeFactors hf)
+    exact residue_obstruction (W:=11) hn hS shape big rz h2 h5
+      (((by decide : 11 ∣ 65537+1).trans q).trans cd) (by decide) (by decide) (by decide) (by decide)
+  have someOdd : ∃ p ∈ P, Odd ((p+1).factorization 65537) := by
+    by_contra! all
+    have evenSum : Even (∑ p ∈ P, (p+1).factorization 65537) := by
+      have h : ∀ p ∈ P, Even ((p+1).factorization 65537) := fun p mem => Nat.not_odd_iff_even.mp (all p mem)
+      exact (Finset.even_sum_iff_even_card_odd (s:=P) (fun p => (p+1).factorization 65537)).mpr (by
+        have e : P.filter (fun p => Odd ((p+1).factorization 65537)) = ∅ :=
+          Finset.filter_eq_empty_iff.mpr all
+        rw [e]; decide)
+    obtain ⟨a,ea⟩ := evenF
+    obtain ⟨b,eb⟩ := evenSum
+    clear * - summed ea eb
+    omega
+  obtain ⟨p,mp,odd⟩ := someOdd
+  have fd : 65537 ∣ p+1 := by
+    by_contra bad
+    rw [Nat.factorization_eq_zero_of_not_dvd bad] at odd
+    exact (by decide : ¬ Odd (0:ℕ)) odd
+  exact ⟨simple,summed,p,mp,odd,fd⟩
+
+end Pair1052
+
+namespace Pair1052
+open Finset
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1 hiding H1 H2 main
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1 hiding H1 H2 H3 main
+open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1.Erdos1052C7
+
+-- The initial exponent sieve is from the accepted sibling H3.R1.H1.R1.
+theorem successor_factor {e k q : ℕ} (hc : e % (2*k) = k) (hd : q ∣ 65537^k+1) :
+    q ∣ 1 + 65537^e := by
+  have he : e = k * (2*(e / (2*k))+1) := by
+    calc
+      e = (e % (2*k)) + (2*k)*(e/(2*k)) := (Nat.mod_add_div ..).symm
+      _ = _ := by rw [hc]; ring
+  rw [he, pow_mul, Nat.add_comm]
+  have ho : Odd (2*(e / (2*k))+1) := ⟨e/(2*k), by ring⟩
+  simpa only [one_pow] using hd.trans (ho.nat_add_dvd_pow_add_pow (65537^k) 1)
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 8000 in
+theorem sieve {n : ℕ} {S : Finset ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (hbig : ∀ p ∈ S, 128 ≤ p)
+    (h19 : 19 ∣ n)
+    (hsmall : ∀ q : ℕ, q.Prime → q ∣ n → q < 1899 →
+      q = 2 ∨ q = 3 ∨ q = 5 ∨ q = 7 ∨ q = 19 ∨ q = 31 ∨ q = 223 ∨ q = 991 ∨ q = 1783)
+    (hF : 65537 ^ 2 ∣ n) :
+    n.factorization 65537 % 32 = 16 ∨ 128 ∣ n.factorization 65537 := by
+  let e := n.factorization 65537
+  have hn : n ≠ 0 := h.2.ne'
+  have hFmem : 65537 ∈ n.primeFactors := Nat.mem_primeFactors.mpr
+    ⟨by norm_num, dvd_trans (by norm_num : 65537 ∣ 65537^2) hF, hn⟩
+  have noSq (q : ℕ) (hq : q.Prime) (hq2 : q ≠ 2) (hlt : q < 128) : ¬ q ^ 2 ∣ n := by
+    intro hd
+    exact (Nat.not_le_of_lt hlt) (hbig q ((hS q).mpr ⟨hq,hq2,hd⟩))
+  have nosrc (q : ℕ) (hq : q.Prime) (hq2 : q ≠ 2) (hnq : ¬q ∣ n) :
+      ¬ q ∣ 1 + 65537^e := by
+    intro hd
+    have h2n : q ∣ 2*n := by
+      rw [← prod_eq_two_mul h]
+      exact hd.trans (Finset.dvd_prod_of_mem (fun p => 1 + p ^ n.factorization p) hFmem)
+    exact hnq (((Nat.coprime_primes hq Nat.prime_two).mpr hq2).dvd_of_dvd_mul_left h2n)
+  have h19mem := Nat.mem_primeFactors.mpr ⟨(by norm_num : Nat.Prime 19),h19,hn⟩
+  have e19 : n.factorization 19 = 1 := by
+    have h1 := (Nat.Prime.pow_dvd_iff_le_factorization (p := 19) (by norm_num) hn).mp
+      (show 19^1 ∣ n by simpa using h19)
+    have h2 := mt ((Nat.Prime.pow_dvd_iff_le_factorization (p := 19) (by norm_num) hn).mpr)
+      (noSq 19 (by norm_num) (by norm_num) (by norm_num))
+    omega
+  have n5 : ¬ 5 ∣ 1 + 65537^e := by
+    intro hd
+    have h2n : 5*5 ∣ 2*n := by
+      rw [← prod_eq_two_mul h, ← Finset.mul_prod_erase _ _ hFmem,
+        ← Finset.mul_prod_erase _ _ (Finset.mem_erase.mpr ⟨(by decide : (19 : ℕ) ≠ 65537), h19mem⟩), ← mul_assoc]
+      exact Dvd.dvd.mul_right (mul_dvd_mul hd (show 5 ∣ 1+19^n.factorization 19 by rw [e19]; decide)) _
+    exact noSq 5 (by norm_num) (by norm_num) (by norm_num)
+      ((by decide : Nat.Coprime 25 2).dvd_of_dvd_mul_left h2n)
+  have omitClass (p k : ℕ) (hp : p.Prime) (hp2 : p ≠ 2) (hlt : p < 1899)
+      (hb : p ∉ ([2,3,5,7,19,31,223,991,1783] : List ℕ))
+      (hd : p ∣ 65537^k+1) : e % (2*k) ≠ k := by
+    intro hc
+    refine nosrc p hp hp2 ?_ (successor_factor hc hd)
+    intro hpn
+    have hlo := hsmall p hp hpn hlt
+    exact hb (by simpa using hlo)
+  have h1 := omitClass 11 1 (by norm_num) (by decide) (by decide) (by decide) (by decide)
+  have h2 : e % 4 ≠ 2 := fun hc => n5 (successor_factor (k:=2) hc (by decide))
+  have h4 := omitClass 17 4 (by norm_num) (by decide) (by decide) (by decide) (by decide)
+  have h8 := omitClass 257 8 (by norm_num) (by decide) (by decide) (by decide) (by decide)
+  have h32 := omitClass 1409 32 (by norm_num) (by decide) (by decide) (by decide) (by decide)
+  have h64 := omitClass 641 64 (by norm_num) (by decide) (by decide) (by decide) (by decide)
+  change e % 32 = 16 ∨ 128 ∣ e
+  have t2 : 2 ∣ e := by omega
+  have t4 : 4 ∣ e := by omega
+  have t8 : 8 ∣ e := by omega
+  have t16 : 16 ∣ e := by omega
+  by_cases hm : e % 32 = 16
+  · exact Or.inl hm
+  · have t32 : 32 ∣ e := by omega
+    have t64 : 64 ∣ e := by omega
+    exact Or.inr (by omega)
+
+
+
+theorem large_supplier {p : ℕ} (hp : p.Prime) (d : 65537 ∣ p+1) : 262147 ≤ p := by
+  by_contra! lt
+  obtain ⟨k,eq⟩ := d
+  have kmax : k ≤ 3 := by omega
+  have val : p=65537*k-1 := by omega
+  rw [val] at hp
+  interval_cases k <;> norm_num at hp
+
+set_option maxHeartbeats 1200000 in
+theorem simple_source_total {n z : ℕ} {S : Finset ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hS : ∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n)
+    (shape : S={z,65537}) (values : z ∈ survivors true true) (rz : z%3=1)
+    (h5 : 5 ∣ n) (h19 : 19 ∣ n) (phase : padicValNat 2 n %32=16)
+    (small : ∀ q : ℕ, q.Prime → q ∣ n → q<1899 →
+      q=2 ∨ q=3 ∨ q=5 ∨ q=7 ∨ q=19 ∨ q=31 ∨ q=223 ∨ q=991 ∨ q=1783) :
+    let P := ((n.primeFactors.erase 2).erase 65537).erase z
+    let m := ∑ p ∈ P, (p+1).factorization 65537
+    n.factorization 65537 = m+1 ∧ 127 ≤ m ∧ m%128=127 ∧
+    ∃ p ∈ P, p.Prime ∧ n.factorization p=1 ∧ 262147 ≤ p ∧ Odd ((p+1).factorization 65537) ∧ 65537 ∣ p+1 := by
+  intro P m
+  have finiteBounds : (survivors true true).all (fun v => decide (2626 ≤ v ∧ v < 9000)) = true := by decide +kernel
+  obtain ⟨lb,ub⟩ := of_decide_eq_true (List.all_eq_true.mp finiteBounds z values)
+  have zn : z≠65537 := by omega
+  obtain ⟨simple,account,p,inP,odd,multiple⟩ :=
+    fermat_account hn hS shape (by omega) zn rz values h5 phase
+  have min (r : ℕ) (mem : r ∈ S) : 128 ≤ r := by
+    simp only [shape,mem_insert,mem_singleton] at mem
+    rcases mem with rfl|rfl <;> clear * - lb <;> omega
+  have fInfo := (hS 65537).mp (by simp [shape])
+  have hd : 128 ∣ n.factorization 65537 := by
+    rcases sieve hn hS min h19 small fInfo.2.2 with excluded|ok
+    · exfalso
+      have primeFactor : Nat.Prime 4365089 := by
+        apply No73Arithmetic.prime_of_cert 4365089 12 [2,2,2,2,2,7,13,1499] (by decide)
+        intro q hq
+        simp only [List.mem_cons,List.not_mem_nil,or_false] at hq
+        rcases hq with h|h|h|h|h|h|h|h <;> subst q <;> norm_num
+      have block := successor_factor (k:=16) excluded (by decide : 4365089 ∣ 65537^16+1)
+      have cd := component_divides_double hn fInfo.1 ((dvd_pow_self _ (by decide : 2≠0)).trans fInfo.2.2)
+      have pn := (primeFactor.dvd_mul.mp ((by simpa [add_comm] using block : 4365089 ∣ 65537^n.factorization 65537+1).trans cd)).resolve_left (by decide)
+      have pSimple : n.factorization 4365089 = 1 :=
+        (simple 4365089 (by
+          apply mem_erase.mpr
+          refine ⟨by clear * - ub; omega,mem_erase.mpr ⟨by decide,mem_erase.mpr ⟨by decide,?_⟩⟩⟩
+          exact Nat.mem_primeFactors.mpr ⟨primeFactor,pn,hn.2.ne'⟩)).2
+      have dc := component_divides_double hn primeFactor pn
+      rw [pSimple,pow_one] at dc
+      have d17 := (show Nat.Prime 17 by norm_num).dvd_mul.mp ((by decide : 17 ∣ 4365089+1).trans dc)
+      have bad := small 17 (by norm_num) (d17.resolve_left (by decide)) (by decide)
+      norm_num at bad
+    · exact ok
+  have pos : 0 < n.factorization 65537 :=
+    fInfo.1.factorization_pos_of_dvd hn.2.ne' ((dvd_pow_self _ (by decide : 2≠0)).trans fInfo.2.2)
+  change n.factorization 65537=1+m at account
+  have bounds : 127 ≤ m ∧ m % 128 = 127 := by clear * - hd pos account; omega
+  exact ⟨account.trans (Nat.add_comm ..),bounds.1,bounds.2,p,inP,(simple p inP).1,(simple p inP).2,
+    large_supplier (simple p inP).1 multiple,odd,multiple⟩
 
 end Pair1052

@@ -129,7 +129,7 @@ def close_required(required, forbidden, repeated):
     return required, used
 
 
-def finite_universe(repeated, required, used, forbidden):
+def finite_universe(repeated, required, used, forbidden, prime_test=prime):
     # Construct every allowable odd part <= (LIMIT+1)/2. New simple
     # factors may be used once, each kernel prime to any exponent.
     odd = {1}
@@ -153,7 +153,7 @@ def finite_universe(repeated, required, used, forbidden):
             t = 2*u
             while t <= LIMIT+1:
                 p = t-1
-                if p >= 1899 and p not in forbidden and p not in repeated and p not in found and prime(p):
+                if p >= 1899 and p not in forbidden and p not in repeated and p not in found and prime_test(p):
                     found.add(p)
                     new.add(p)
                 t *= 2
@@ -192,6 +192,44 @@ def large_root_factor(z):
     tail += Q(4*(LIMIT+1),3*LIMIT)*rest
     assert 0 <= tail < 1
     return 1/(1-tail)
+
+
+@lru_cache(maxsize=None)
+def possible_large_prime(n):
+    """One-sided compositeness witnesses. Passing numbers enlarge the superset."""
+    if n<1000:
+        return prime(n)
+    if n%2==0:
+        return False
+    d=n-1
+    while d%2==0:
+        d//=2
+    for a in (2,3,5,7,11,13,17):
+        y=pow(a,d,n)
+        if y==1 or y==n-1:
+            continue
+        e=d
+        while 2*e<n-1:
+            y=y*y%n
+            e*=2
+            if y==n-1:
+                break
+        else:
+            return False
+    return True
+
+
+def fermat_mass(z):
+    repeated={z,FERMAT}; needed=CORE|{supplier(z),7927,8191}
+    required,used=close_required(needed,set(),repeated)
+    universe=finite_universe(repeated,required,used,set(),possible_large_prime)
+    mass=0
+    for p in universe:
+        t=p+1
+        while t%FERMAT==0:
+            mass+=1
+            t//=FERMAT
+    return mass
 
 
 def verdict(z, has7927, has8191, depth=3, exponent_floor=2):
@@ -267,5 +305,12 @@ def main():
     if 3061 in keep and not verdict(3061,True,True,depth=20,exponent_floor=3):
         keep.remove(3061)
     print(f"With the 3061 refinement: {len(keep)}: {keep}",flush=True)
+    # Only a superset is needed for an upper bound on multiplicity: a
+    # compositeness witness may reject an integer, but an unproved probable
+    # prime is retained. No probable prime is assumed prime in the proof.
+    LIMIT=10**15
+    masses=[(z,fermat_mass(z)) for z in keep]
+    print(f"Upper bounds for 65537 multiplicity supplied by simple primes <= {LIMIT}: {masses}",flush=True)
+    print(f"Multiplicity still required above the cutoff: at least {127-max(m for _,m in masses)}")
 if __name__=="__main__":
     main()
